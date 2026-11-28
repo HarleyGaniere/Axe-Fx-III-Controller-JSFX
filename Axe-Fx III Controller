@@ -1,0 +1,181 @@
+desc:Axe-Fx III Controller
+author:HarleyGaniere
+tags:MIDI controller
+in_pin:none
+out_pin:none
+
+// Controls a Fractal Audio Axe-Fx III over MIDI from REAPER.
+//
+// The Axe-Fx III has no fixed MIDI CC numbers. Set the unit up under
+// SETUP > MIDI/Remote so that it matches the CC numbers below.
+//
+//   CC 0         Bank Select (presets)
+//   CC 1         Scene Select (value = scene - 1)
+//   CC 2         Tuner
+//   CC 3         Metronome
+//   CC 4         Tap Tempo
+//   CC 5 to 10   Looper: Record, Play, Once, Overdub, Reverse, Half Speed
+//   CC 11 to 18  External 1 to 8
+//   CC 20 to 31  Block Bypass for the first 12 blocks in the Bypass tab
+//   CC 33 to 115 Block Bypass for the remaining blocks (CC 32 is skipped)
+//
+// Block Bypass uses value 127 to engage and 0 to bypass, with
+// Eff. Bypass Mode set to Value on the unit.
+//
+// Presets use Bank Select (CC 0) plus Program Change: bank = preset / 128,
+// program = preset % 128.
+
+slider1:1<1,16,1>MIDI Channel
+slider2:0<0,1023,1>Preset (0 to 1023)
+slider3:0<0,1,1{No,Yes}>Send Preset When Changed
+slider4:0<0,1,1{Idle,Send}>Send Preset Now
+slider5:0<0,1,1{Idle,Next}>Next Preset
+slider6:0<0,1,1{Idle,Previous}>Previous Preset
+slider7:1<1,8,1>Scene
+slider8:0<0,1,1{Off,On}>Tuner
+slider9:0<0,1,1{Off,On}>Metronome
+slider10:0<0,1,1{Idle,Tap}>Tap Tempo
+slider11:0<0,1,1{Idle,Send}>Looper Record
+slider12:0<0,1,1{Idle,Send}>Looper Play
+slider13:0<0,1,1{Idle,Send}>Looper Once
+slider14:0<0,1,1{Idle,Send}>Looper Overdub
+slider15:0<0,1,1{Idle,Send}>Looper Reverse
+slider16:0<0,1,1{Idle,Send}>Looper Half Speed
+slider17:0<0,127,1>External 1
+slider18:0<0,127,1>External 2
+slider19:0<0,127,1>External 3
+slider20:0<0,127,1>External 4
+slider21:0<0,127,1>External 5
+slider22:0<0,127,1>External 6
+slider23:0<0,127,1>External 7
+slider24:0<0,127,1>External 8
+slider25:0<0,94,1{Amp 1,Amp 2,Cab 1,Cab 2,Chorus 1,Chorus 2,Compressor 1,Compressor 2,Compressor 3,Compressor 4,Crossover 1,Crossover 2,Delay 1,Delay 2,Delay 3,Delay 4,Drive 1,Drive 2,Drive 3,Drive 4,Dynamic Distortion 1,Dynamic Distortion 2,Enhancer 1,Enhancer 2,Feedback Return 1,Feedback Return 2,Filter 1,Filter 2,Filter 3,Filter 4,Flanger 1,Flanger 2,Formant 1,Formant 2,Gate/Expander 1,Gate/Expander 2,Gate/Expander 3,Gate/Expander 4,Graphic EQ 1,Graphic EQ 2,Graphic EQ 3,Graphic EQ 4,Input 1,Input 2,Input 3,Input 4,Input USB,IR Player 1,IR Player 2,Looper 1,Megatap Delay 1,Megatap Delay 2,Multiband Comp. 1,Multiband Comp. 2,Multiplexer 1,Multiplexer 2,Multitap Delay 1,Multitap Delay 2,NAM Player 1,NAM Player 2,Output 1,Output 2,Output 3,Output 4,Parametric EQ 1,Parametric EQ 2,Parametric EQ 3,Parametric EQ 4,Phaser 1,Phaser 2,Pitch 1,Pitch 2,Plex Delay 1,Plex Delay 2,Resonator 1,Resonator 2,Reverb 1,Reverb 2,Ring Modulator 1,Rotary 1,Rotary 2,Synth 1,Synth 2,Ten-Tap Delay 1,Ten-Tap Delay 2,Tonematch 1,Tremolo/Panner 1,Tremolo/Panner 2,Vocoder 1,Volume/Pan 1,Volume/Pan 2,Volume/Pan 3,Volume/Pan 4,Wahwah 1,Wahwah 2}>Block
+slider26:0<0,3,1{Idle,Engage,Bypass,Toggle}>Block Action
+slider27:1<0,127,1>CC Setup: Scene Select
+slider28:2<0,127,1>CC Setup: Tuner
+slider29:3<0,127,1>CC Setup: Metronome
+slider30:4<0,127,1>CC Setup: Tap Tempo
+slider31:5<0,127,1>CC Setup: Looper Record
+slider32:6<0,127,1>CC Setup: Looper Play
+slider33:7<0,127,1>CC Setup: Looper Once
+slider34:8<0,127,1>CC Setup: Looper Overdub
+slider35:9<0,127,1>CC Setup: Looper Reverse
+slider36:10<0,127,1>CC Setup: Looper Half Speed
+slider37:11<0,127,1>CC Setup: First External CC (8 in a row)
+
+@init
+inited = 0;
+lastext = 100;
+bstate = 300;
+
+function cc(num, val) (
+  midisend(0, $xB0 + (slider1 - 1), num, val);
+);
+
+function send_preset(p) (
+  cc(0, floor(p / 128));
+  midisend(0, $xC0 + (slider1 - 1), p - floor(p / 128) * 128, 0);
+);
+
+// Bypass CC for block number i (0 based). CC 32 is skipped.
+function block_cc(i) (
+  i < 12 ? 20 + i : 21 + i;
+);
+
+// Resets a momentary slider back to Idle and refreshes the interface.
+function release(n) (
+  slider(n) = 0;
+  sliderchange(2 ^ (n - 1));
+);
+
+@block
+// Pass any incoming MIDI through unchanged.
+while (midirecv(o, m1, m2, m3)) (
+  midisend(o, m1, m2, m3);
+);
+
+// Remember the starting values so nothing is sent when the plugin loads.
+!inited ? (
+  last_preset = slider2;
+  last_scene = slider7;
+  last_tuner = slider8;
+  last_metro = slider9;
+  i = 0;
+  loop(8, lastext[i] = slider(17 + i); i += 1;);
+  inited = 1;
+);
+
+// Preset
+slider2 != last_preset ? (
+  last_preset = slider2;
+  slider3 ? send_preset(slider2);
+);
+slider4 ? (
+  send_preset(slider2);
+  release(4);
+);
+slider5 ? (
+  slider2 = (slider2 + 1) % 1024;
+  last_preset = slider2;
+  sliderchange(2 ^ 1);
+  send_preset(slider2);
+  release(5);
+);
+slider6 ? (
+  slider2 = (slider2 + 1023) % 1024;
+  last_preset = slider2;
+  sliderchange(2 ^ 1);
+  send_preset(slider2);
+  release(6);
+);
+
+// Scene
+slider7 != last_scene ? (
+  last_scene = slider7;
+  cc(slider27, slider7 - 1);
+);
+
+// Tuner and metronome
+slider8 != last_tuner ? (
+  last_tuner = slider8;
+  cc(slider28, slider8 ? 127 : 0);
+);
+slider9 != last_metro ? (
+  last_metro = slider9;
+  cc(slider29, slider9 ? 127 : 0);
+);
+
+// Tap tempo
+slider10 ? (
+  cc(slider30, 127);
+  release(10);
+);
+
+// Looper buttons (sliders 11 to 16 use the CCs set in sliders 31 to 36)
+i = 0;
+loop(6,
+  slider(11 + i) ? (
+    cc(slider(31 + i), 127);
+    release(11 + i);
+  );
+  i += 1;
+);
+
+// External controllers 1 to 8
+i = 0;
+loop(8,
+  slider(17 + i) != lastext[i] ? (
+    lastext[i] = slider(17 + i);
+    cc(slider37 + i, slider(17 + i));
+  );
+  i += 1;
+);
+
+// Block bypass. Toggle uses the last value sent; a block starts as bypassed.
+slider26 ? (
+  blk = slider25;
+  bval = slider26 == 1 ? 127 : (slider26 == 2 ? 0 : (bstate[blk] == 127 ? 0 : 127));
+  cc(block_cc(blk), bval);
+  bstate[blk] = bval;
+  release(26);
+);
